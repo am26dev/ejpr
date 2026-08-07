@@ -1,6 +1,17 @@
-/** Junta classes CSS ignorando valores falsos. */
+import { twMerge } from 'tailwind-merge';
+
+/**
+ * Junta classes CSS ignorando valores falsos e resolvendo conflitos do Tailwind.
+ *
+ * O `twMerge` é indispensável: quando um componente define `inline-flex` na sua
+ * classe base e quem o usa passa `hidden md:inline-flex`, a simples concatenação
+ * deixa as duas regras activas e o vencedor passa a depender da ordem em que o
+ * Tailwind as gera — não da ordem em que foram escritas. Era o que fazia os
+ * botões do cabeçalho continuarem visíveis em telemóvel e empurrarem o botão do
+ * menu para fora do ecrã. Com o `twMerge`, a última classe indicada ganha.
+ */
 export function cn(...classes: Array<string | false | null | undefined>): string {
-  return classes.filter(Boolean).join(' ');
+  return twMerge(classes.filter(Boolean).join(' '));
 }
 
 /** Converte um texto em slug seguro para URL (remove acentos). */
