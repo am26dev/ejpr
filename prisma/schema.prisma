@@ -1,0 +1,522 @@
+// EJPR — Especialistas em Fotocopiadoras e Impressoras
+// Esquema de dados da plataforma (site público + portal do cliente + CMS/back-office).
+//
+// Nota de portabilidade: o provider por omissão é SQLite para desenvolvimento local
+// sem infraestrutura. Por esse motivo o esquema evita `enum`, `Json` e listas
+// escalares (não suportados em SQLite) — esses campos são `String` e são validados
+// em código através das constantes em `src/lib/constants.ts`. Assim a migração para
+// PostgreSQL resume-se a trocar o `provider` e o `DATABASE_URL`.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Identidade e acesso
+// ---------------------------------------------------------------------------
+
+model User {
+  id           String    @id @default(cuid())
+  name         String
+  email        String    @unique
+  passwordHash String
+  // ADMIN | GESTOR | TECNICO | CLIENTE
+  role         String    @default("CLIENTE")
+  phone        String?
+  jobTitle     String?
+  avatarUrl    String?
+  active       Boolean   @default(true)
+  // Preenchido quando o utilizador é um contacto de um cliente (role CLIENTE).
+  clientId     String?
+  client       Client?   @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  // Especialidades do técnico (lista separada por vírgulas), ex.: "Konica Minolta,HP"
+  skills       String?
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  ticketsCreated   Ticket[]          @relation("TicketAuthor")
+  ticketsAssigned  Ticket[]          @relation("TicketAssignee")
+  comments         TicketComment[]
+  events           TicketEvent[]
+  posts            Post[]
+  attachments      TicketAttachment[]
+  handledMessages  ContactMessage[]
+  auditLogs        AuditLog[]
+
+  @@index([role])
+  @@index([clientId])
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  userAgent String?
+  ip        String?
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+// ---------------------------------------------------------------------------
+// Clientes e parque de equipamentos
+// ---------------------------------------------------------------------------
+
+model Client {
+  id          String  @id @default(cuid())
+  code        String  @unique
+  name        String
+  // PARTICULAR | EMPRESA | INSTITUICAO
+  type        String  @default("EMPRESA")
+  nif         String?
+  contactName String?
+  email       String?
+  phone       String?
+  address     String?
+  city        String? @default("Luanda")
+  province    String? @default("Luanda")
+  notes       String?
+  active      Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users     User[]
+  equipment Equipment[]
+  tickets   Ticket[]
+  contracts Contract[]
+
+  @@index([active])
+}
+
+model Equipment {
+  id           String    @id @default(cuid())
+  clientId     String
+  client       Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  // FOTOCOPIADORA | IMPRESSORA | MULTIFUNCOES | PLOTTER | SCANNER | DESTRUIDORA
+  type         String    @default("MULTIFUNCOES")
+  brand        String
+  model        String
+  serialNumber String    @unique
+  location     String?
+  // VENDA | ALUGUER | MANUTENCAO | GARANTIA
+  contractType String    @default("MANUTENCAO")
+  installedAt  DateTime?
+  warrantyUntil DateTime?
+  counterMono  Int       @default(0)
+  counterColor Int       @default(0)
+  lastServiceAt DateTime?
+  nextServiceAt DateTime?
+  // OPERACIONAL | AVARIADO | EM_REPARACAO | INACTIVO
+  status       String    @default("OPERACIONAL")
+  notes        String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tickets Ticket[]
+
+  @@index([clientId])
+  @@index([status])
+}
+
+model Contract {
+  id         String    @id @default(cuid())
+  clientId   String
+  client     Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  reference  String    @unique
+  // ALUGUER | MANUTENCAO | OUTSOURCING
+  type       String    @default("MANUTENCAO")
+  // Nível de serviço acordado: BASICO | PADRAO | PREMIUM
+  slaLevel   String    @default("PADRAO")
+  startsAt   DateTime
+  endsAt     DateTime?
+  monthlyFee Float?
+  includedCopies Int?
+  active     Boolean   @default(true)
+  notes      String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([clientId])
+}
+
+// ---------------------------------------------------------------------------
+// Sistema de tickets de assistência técnica
+// ---------------------------------------------------------------------------
+
+model Ticket {
+  id          String  @id @default(cuid())
+  code        String  @unique
+  subject     String
+  description String
+  // AVARIA | MANUTENCAO | INSTALACAO | CONSUMIVEIS | ALUGUER | FORMACAO | OUTRO
+  category    String  @default("AVARIA")
+  // BAIXA | NORMAL | ALTA | CRITICA
+  priority    String  @default("NORMAL")
+  // ABERTO | ATRIBUIDO | EM_ANALISE | AGUARDA_PECA | AGUARDA_CLIENTE | EM_REPARACAO | RESOLVIDO | FECHADO | CANCELADO
+  status      String  @default("ABERTO")
+  // PORTAL | TELEFONE | EMAIL | WHATSAPP | LOJA | CHATBOT
+  channel     String  @default("PORTAL")
+
+  clientId    String
+  client      Client     @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  equipmentId String?
+  equipment   Equipment? @relation(fields: [equipmentId], references: [id], onDelete: SetNull)
+
+  createdById  String
+  createdBy    User    @relation("TicketAuthor", fields: [createdById], references: [id])
+  assignedToId String?
+  assignedTo   User?   @relation("TicketAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+
+  // Contactos alternativos para intervenção no local
+  onSiteContact String?
+  onSitePhone   String?
+  onSiteAddress String?
+
+  slaDueAt        DateTime?
+  firstResponseAt DateTime?
+  resolvedAt      DateTime?
+  closedAt        DateTime?
+  resolutionNotes String?
+  partsUsed       String?
+  laborHours      Float?
+
+  satisfactionRating  Int?
+  satisfactionComment String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  comments    TicketComment[]
+  attachments TicketAttachment[]
+  events      TicketEvent[]
+
+  @@index([status])
+  @@index([clientId])
+  @@index([assignedToId])
+  @@index([createdAt])
+}
+
+model TicketComment {
+  id       String  @id @default(cuid())
+  ticketId String
+  ticket   Ticket  @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  authorId String
+  author   User    @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  body     String
+  // Notas internas não são visíveis ao cliente no portal.
+  internal Boolean @default(false)
+
+  createdAt DateTime @default(now())
+
+  @@index([ticketId])
+}
+
+model TicketAttachment {
+  id           String  @id @default(cuid())
+  ticketId     String
+  ticket       Ticket  @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  filename     String
+  url          String
+  mimeType     String?
+  size         Int?
+  uploadedById String
+  uploadedBy   User    @relation(fields: [uploadedById], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([ticketId])
+}
+
+model TicketEvent {
+  id       String  @id @default(cuid())
+  ticketId String
+  ticket   Ticket  @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  actorId  String?
+  actor    User?   @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  // CRIADO | ESTADO | ATRIBUICAO | PRIORIDADE | COMENTARIO | ANEXO | SLA | AVALIACAO
+  type     String
+  message  String
+
+  createdAt DateTime @default(now())
+
+  @@index([ticketId])
+}
+
+// ---------------------------------------------------------------------------
+// Conteúdos geridos pelo CMS
+// ---------------------------------------------------------------------------
+
+model Service {
+  id          String  @id @default(cuid())
+  slug        String  @unique
+  title       String
+  excerpt     String
+  description String
+  icon        String  @default("wrench")
+  imageUrl    String?
+  // Lista de pontos-chave em JSON (array de strings).
+  features    String  @default("[]")
+  order       Int     @default(0)
+  featured    Boolean @default(false)
+  published   Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Category {
+  id          String  @id @default(cuid())
+  slug        String  @unique
+  name        String
+  description String?
+  // EQUIPAMENTO | CONSUMIVEL | ACESSORIO
+  kind        String  @default("EQUIPAMENTO")
+  imageUrl    String?
+  order       Int     @default(0)
+  published   Boolean @default(true)
+
+  products Product[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Brand {
+  id      String  @id @default(cuid())
+  slug    String  @unique
+  name    String
+  logoUrl String?
+  website String?
+  order   Int     @default(0)
+  active  Boolean @default(true)
+
+  products Product[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Product {
+  id          String  @id @default(cuid())
+  slug        String  @unique
+  name        String
+  sku         String? @unique
+  categoryId  String?
+  category    Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  brandId     String?
+  brand       Brand?  @relation(fields: [brandId], references: [id], onDelete: SetNull)
+  // EQUIPAMENTO | CONSUMIVEL | ACESSORIO
+  kind        String  @default("EQUIPAMENTO")
+  shortDesc   String
+  description String
+  // Ficha técnica em JSON: array de { label, value }.
+  specs       String  @default("[]")
+  imageUrl    String?
+  price       Float?
+  currency    String  @default("AOA")
+  priceOnRequest Boolean @default(true)
+  // NOVO | RECONDICIONADO
+  condition   String  @default("NOVO")
+  // DISPONIVEL | SOB_ENCOMENDA | ESGOTADO
+  stockStatus String  @default("DISPONIVEL")
+  // Disponível para aluguer mensal
+  rentable    Boolean @default(false)
+  rentalPrice Float?
+  featured    Boolean @default(false)
+  published   Boolean @default(true)
+  order       Int     @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([kind])
+  @@index([published])
+}
+
+model Post {
+  id        String    @id @default(cuid())
+  slug      String    @unique
+  title     String
+  excerpt   String
+  content   String
+  coverUrl  String?
+  // Etiquetas separadas por vírgulas.
+  tags      String?
+  authorId  String?
+  author    User?     @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  published Boolean   @default(false)
+  publishedAt DateTime?
+  views     Int       @default(0)
+  readingMinutes Int   @default(4)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([published, publishedAt])
+}
+
+model Faq {
+  id        String  @id @default(cuid())
+  question  String
+  answer    String
+  category  String  @default("Geral")
+  order     Int     @default(0)
+  published Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Testimonial {
+  id        String  @id @default(cuid())
+  name      String
+  role      String?
+  company   String?
+  quote     String
+  rating    Int     @default(5)
+  avatarUrl String?
+  order     Int     @default(0)
+  published Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model TeamMember {
+  id        String  @id @default(cuid())
+  name      String
+  role      String
+  bio       String?
+  photoUrl  String?
+  email     String?
+  linkedin  String?
+  order     Int     @default(0)
+  published Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model SiteSetting {
+  key       String   @id
+  value     String
+  group     String   @default("geral")
+  label     String?
+  updatedAt DateTime @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Captação de contactos
+// ---------------------------------------------------------------------------
+
+model ContactMessage {
+  id      String  @id @default(cuid())
+  // CONTACTO | ORCAMENTO | ALUGUER | ASSISTENCIA | NEWSLETTER
+  type    String  @default("CONTACTO")
+  name    String
+  email   String
+  phone   String?
+  company String?
+  subject String?
+  message String
+  // Campos extra do formulário de orçamento, em JSON.
+  payload String  @default("{}")
+  // NOVO | EM_CURSO | CONVERTIDO | FECHADO
+  status  String  @default("NOVO")
+  handledById String?
+  handledBy   User? @relation(fields: [handledById], references: [id], onDelete: SetNull)
+  handledAt   DateTime?
+  internalNotes String?
+
+  createdAt DateTime @default(now())
+
+  @@index([status])
+  @@index([type])
+}
+
+model Subscriber {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+}
+
+// ---------------------------------------------------------------------------
+// Assistente virtual (chatbot)
+// ---------------------------------------------------------------------------
+
+model KbEntry {
+  id        String  @id @default(cuid())
+  intent    String  @unique
+  title     String
+  // Palavras-chave/expressões separadas por vírgulas usadas na correspondência.
+  patterns  String
+  answer    String
+  // Respostas rápidas sugeridas, em JSON: array de { label, intent }.
+  quickReplies String @default("[]")
+  category  String  @default("Geral")
+  priority  Int     @default(0)
+  published Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model ChatSession {
+  id        String   @id @default(cuid())
+  visitorId String
+  userId    String?
+  // Ticket aberto a partir desta conversa, se aplicável.
+  ticketId  String?
+  escalated Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  messages ChatMessage[]
+
+  @@index([visitorId])
+}
+
+model ChatMessage {
+  id        String      @id @default(cuid())
+  sessionId String
+  session   ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  // USER | BOT
+  role      String
+  content   String
+  intent    String?
+  createdAt DateTime    @default(now())
+
+  @@index([sessionId])
+}
+
+// ---------------------------------------------------------------------------
+// Auditoria
+// ---------------------------------------------------------------------------
+
+model AuditLog {
+  id       String  @id @default(cuid())
+  actorId  String?
+  actor    User?   @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  action   String
+  entity   String
+  entityId String?
+  meta     String  @default("{}")
+  ip       String?
+
+  createdAt DateTime @default(now())
+
+  @@index([entity, entityId])
+  @@index([createdAt])
+}

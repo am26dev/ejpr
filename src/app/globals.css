@@ -1,0 +1,187 @@
+@import 'tailwindcss';
+
+/*
+ * Sistema de design da EJPR.
+ *
+ * A paleta parte do logótipo: o verde-escuro do mapa de Angola como cor
+ * institucional, um verde-lima como cor de acção e um creme quente para as
+ * secções alternadas — evitando o branco puro, que num ecrã cansa a leitura.
+ */
+@theme {
+  --color-brand-50: #eefaf3;
+  --color-brand-100: #d6f2e2;
+  --color-brand-200: #b0e4c9;
+  --color-brand-300: #7dcfa8;
+  --color-brand-400: #48b283;
+  --color-brand-500: #269468;
+  --color-brand-600: #167753;
+  --color-brand-700: #125f44;
+  --color-brand-800: #114b38;
+  --color-brand-900: #0b3b2c;
+  --color-brand-950: #05231a;
+
+  --color-lime-accent: #9ede4a;
+  --color-lime-accent-dark: #7cc32f;
+  --color-lime-soft: #e9f8d4;
+
+  --color-cream: #f7f6f0;
+  --color-cream-dark: #efece1;
+  --color-ink: #10201a;
+
+  --font-display: 'Georgia', 'Times New Roman', serif;
+
+  --radius-card: 1.5rem;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background-color: white;
+    color: var(--color-ink);
+    font-family:
+      ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+      sans-serif;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* Realce de foco visível e consistente — requisito de acessibilidade. */
+  :focus-visible {
+    outline: 2px solid var(--color-brand-600);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  ::selection {
+    background-color: var(--color-lime-accent);
+    color: var(--color-brand-950);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+}
+
+@layer components {
+  /* Superfície base dos cartões usados em todo o site e back-office. */
+  .card {
+    @apply rounded-3xl border border-neutral-200/80 bg-white;
+  }
+
+  .card-hover {
+    @apply transition duration-300 hover:-translate-y-1 hover:border-brand-200 hover:shadow-xl hover:shadow-brand-900/5;
+  }
+
+  /* Etiqueta de secção ("✳ Os nossos serviços"). */
+  .eyebrow {
+    @apply inline-flex items-center gap-2 rounded-full border border-neutral-200 bg-white px-4 py-1.5 text-xs font-semibold tracking-wide text-brand-900 uppercase;
+  }
+
+  .prose-ejpr {
+    @apply text-[15px] leading-relaxed text-neutral-700;
+  }
+
+  .prose-ejpr h2 {
+    @apply mt-10 mb-3 text-2xl font-bold text-brand-950;
+  }
+
+  .prose-ejpr h3 {
+    @apply mt-8 mb-2 text-xl font-semibold text-brand-950;
+  }
+
+  .prose-ejpr p {
+    @apply mb-4;
+  }
+
+  .prose-ejpr ul {
+    @apply mb-4 list-disc space-y-1 pl-5;
+  }
+
+  .prose-ejpr strong {
+    @apply font-semibold text-brand-950;
+  }
+
+  /* Campos de formulário — partilhados pelo site público e pelo back-office. */
+  .field {
+    @apply w-full rounded-xl border border-neutral-300 bg-white px-4 py-2.5 text-sm text-neutral-900 transition placeholder:text-neutral-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 focus:outline-none disabled:cursor-not-allowed disabled:bg-neutral-100;
+  }
+
+  .field-label {
+    @apply mb-1.5 block text-sm font-medium text-neutral-800;
+  }
+
+  .field-hint {
+    @apply mt-1 text-xs text-neutral-500;
+  }
+}
+
+@layer utilities {
+  .animate-fade-up {
+    animation: fade-up 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .animate-fade-in {
+    animation: fade-in 0.4s ease-out both;
+  }
+
+  /* Faixa de logótipos em movimento contínuo. */
+  .animate-marquee {
+    animation: marquee 32s linear infinite;
+  }
+
+  .scrollbar-thin {
+    scrollbar-width: thin;
+  }
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* Respeita a preferência do utilizador por menos movimento. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
